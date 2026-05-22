@@ -1,0 +1,386 @@
+openapi: 3.0.3
+info:
+  title: Student Management API
+  description: |
+    RESTful API for managing students (CRUD + pagination + search).
+
+    **Architecture:** DDD-style layering — Controller → Service (interface) → Repository (interface)
+    **Logging:** All requests + bodies are logged; `password` fields are masked before logging.
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development server
+
+tags:
+  - name: Students
+    description: Student management operations
+
+paths:
+
+  /students:
+    post:
+      tags: [Students]
+      summary: Create a new student
+      operationId: createStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStudentRequest'
+            example:
+              username: john_doe
+              email: john@example.com
+              fullName: John Doe
+              password: Secret@123
+              phoneNumber: "0912345678"
+      responses:
+        '201':
+          description: Student created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Username or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    get:
+      tags: [Students]
+      summary: Get paginated list of students with optional search
+      operationId: getStudents
+      parameters:
+        - name: page
+          in: query
+          description: Page number (0-based)
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: size
+          in: query
+          description: Page size
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 100
+        - name: sort
+          in: query
+          description: "Sort field and direction (e.g. fullName,asc)"
+          schema:
+            type: string
+            default: createdAt,desc
+        - name: search
+          in: query
+          description: Search by username, email, or fullName (case-insensitive, partial match)
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of students
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedStudentResponse'
+
+  /students/{id}:
+    get:
+      tags: [Students]
+      summary: Get student by ID
+      operationId: getStudentById
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+      responses:
+        '200':
+          description: Student found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Students]
+      summary: Delete a student
+      operationId: deleteStudent
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+      responses:
+        '204':
+          description: Student deleted successfully
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /students/{id}/info:
+    patch:
+      tags: [Students]
+      summary: Update student profile info (email, fullName, phoneNumber)
+      description: |
+        Partial update of non-sensitive fields. Username cannot be changed.
+        Only fields present in the request body are updated.
+      operationId: updateStudentInfo
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStudentInfoRequest'
+            example:
+              email: john_new@example.com
+              fullName: John Doe Updated
+              phoneNumber: "0987654321"
+      responses:
+        '200':
+          description: Student info updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already in use by another student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /students/{id}/password:
+    patch:
+      tags: [Students]
+      summary: Update student password
+      description: |
+        Changes the student's password. Requires the current password for verification.
+        **Note:** `oldPassword` and `newPassword` fields are masked in request logs.
+      operationId: updateStudentPassword
+      parameters:
+        - $ref: '#/components/parameters/StudentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStudentPasswordRequest'
+            example:
+              oldPassword: Secret@123
+              newPassword: NewSecret@456
+      responses:
+        '204':
+          description: Password updated successfully (no body returned)
+        '400':
+          description: Validation error (e.g. newPassword too short)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Old password is incorrect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                timestamp: "2026-05-22T10:00:00Z"
+                status: 401
+                error: Unauthorized
+                message: Current password is incorrect
+                path: /api/v1/students/1/password
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+
+  parameters:
+    StudentId:
+      name: id
+      in: path
+      required: true
+      description: Student ID
+      schema:
+        type: integer
+        format: int64
+        example: 1
+
+  schemas:
+
+    CreateStudentRequest:
+      type: object
+      required: [username, email, fullName, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: '^[a-zA-Z0-9_]+$'
+          description: Unique username — cannot be changed after creation
+          example: john_doe
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          example: john@example.com
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: John Doe
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: Plain-text password — BCrypt hashed with random salt before storage; masked in logs
+          example: Secret@123
+        phoneNumber:
+          type: string
+          pattern: '^(\+?[0-9]{10,15})?$'
+          description: Optional phone number
+          example: "0912345678"
+
+    UpdateStudentInfoRequest:
+      type: object
+      description: |
+        Update non-sensitive profile fields. All fields are optional.
+        Username and password are not changeable via this endpoint.
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          example: john_new@example.com
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: John Doe Updated
+        phoneNumber:
+          type: string
+          pattern: '^(\+?[0-9]{10,15})?$'
+          nullable: true
+          example: "0987654321"
+
+    UpdateStudentPasswordRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      description: Both fields are required. Masked in request logs.
+      properties:
+        oldPassword:
+          type: string
+          minLength: 1
+          description: Current password for verification
+          example: Secret@123
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: New password — BCrypt hashed with new salt before storage
+          example: NewSecret@456
+
+    StudentResponse:
+      type: object
+      description: Password hash is never included in any response
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        username:
+          type: string
+          example: john_doe
+        email:
+          type: string
+          example: john@example.com
+        fullName:
+          type: string
+          example: John Doe
+        phoneNumber:
+          type: string
+          nullable: true
+          example: "0912345678"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-05-22T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-05-22T12:30:00Z"
+
+    PagedStudentResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResponse'
+        page:
+          type: integer
+          example: 0
+        size:
+          type: integer
+          example: 10
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          example: 5
+        last:
+          type: boolean
+          example: false
+
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-05-22T10:00:00Z"
+        status:
+          type: integer
+          example: 404
+        error:
+          type: string
+          example: Not Found
+        message:
+          type: string
+          example: Student with id 99 not found
+        path:
+          type: string
+          example: /api/v1/students/99

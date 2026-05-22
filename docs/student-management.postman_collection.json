@@ -1,0 +1,380 @@
+{
+  "info": {
+    "name": "Student Management API",
+    "description": "RESTful API for managing students — CRUD, pagination, search.\n\nSet `baseUrl` variable to your server (default: http://localhost:8080).\nAfter running **Create Student**, the `studentId` variable is auto-captured for subsequent requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "studentId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 – Create Student",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"john_doe\",\n  \"email\": \"john@example.com\",\n  \"fullName\": \"John Doe\",\n  \"password\": \"Secret@123\",\n  \"phoneNumber\": \"0912345678\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Creates a new student. Password is BCrypt-hashed before storage and never returned."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const body = pm.response.json();",
+              "    pm.collectionVariables.set('studentId', body.id);",
+              "    pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+              "    pm.test('Response has id', () => pm.expect(body.id).to.be.a('number'));",
+              "    pm.test('Password not exposed', () => pm.expect(body).to.not.have.property('password'));",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "02 – List Students (paginated)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students?page=0&size=10&sort=createdAt,desc",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students"],
+          "query": [
+            { "key": "page", "value": "0", "description": "0-based page number" },
+            { "key": "size", "value": "10", "description": "Page size (1–100)" },
+            { "key": "sort", "value": "createdAt,desc", "description": "field,direction" },
+            { "key": "search", "value": "", "description": "Search by username / email / fullName", "disabled": true }
+          ]
+        },
+        "description": "Returns a paginated list of students. Enable `search` param to filter."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Has content array', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.content).to.be.an('array');",
+              "    pm.expect(body).to.have.property('totalElements');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "02b – Search Students",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students?page=0&size=10&search=john",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students"],
+          "query": [
+            { "key": "page", "value": "0" },
+            { "key": "size", "value": "10" },
+            { "key": "search", "value": "john", "description": "Partial match on username/email/fullName" }
+          ]
+        },
+        "description": "Case-insensitive partial search across username, email, and fullName."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "03 – Get Student by ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/{{studentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "{{studentId}}"]
+        },
+        "description": "Returns a single student. Uses `studentId` variable captured from Create."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Password not exposed', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.not.have.property('password');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "04 – Update Student Info",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/{{studentId}}/info",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "{{studentId}}", "info"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"John Doe Updated\",\n  \"email\": \"john_new@example.com\",\n  \"phoneNumber\": \"0987654321\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Partial update of profile fields (email, fullName, phoneNumber). Username cannot be changed. Only provided fields are updated."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('FullName updated', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.fullName).to.eql('John Doe Updated');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "05 – Update Password",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/{{studentId}}/password",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "{{studentId}}", "password"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"oldPassword\": \"Secret@123\",\n  \"newPassword\": \"NewSecret@456\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Changes the student's password. Requires the current password for verification. Returns 401 if oldPassword is wrong. Password fields are masked in server logs."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "06 – Delete Student",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/{{studentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "{{studentId}}"]
+        },
+        "description": "Permanently deletes the student. Returns 204 on success, 404 if not found."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "ERR – Create Duplicate Username",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"john_doe\",\n  \"email\": \"other@example.com\",\n  \"fullName\": \"Other Person\",\n  \"password\": \"Secret@123\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Expects 409 Conflict — username already exists."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('Error message present', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.message).to.include('john_doe');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "ERR – Get Non-Existent Student",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/99999",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "99999"]
+        },
+        "description": "Expects 404 Not Found."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+              "pm.test('Error body has status/message/path', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('timestamp', 'status', 'error', 'message', 'path');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "ERR – Wrong Old Password",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students/{{studentId}}/password",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students", "{{studentId}}", "password"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"oldPassword\": \"WrongPassword\",\n  \"newPassword\": \"NewSecret@456\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Expects 401 Unauthorized — old password is incorrect."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+              "pm.test('Correct error message', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.message).to.include('incorrect');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "ERR – Validation Failure (short password)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "students"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"test_user\",\n  \"email\": \"test@example.com\",\n  \"fullName\": \"Test User\",\n  \"password\": \"short\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Expects 400 Bad Request — password is less than 8 characters."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}
